@@ -2,38 +2,19 @@ name: Deploy Graph Viewer
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "17 9 * * 1"
+  pull_request:
   push:
     branches:
       - main
-    paths:
-      - "src/**"
-      - "public/**"
-      - "tools/**"
-      - "index.html"
-      - "package.json"
-      - "package-lock.json"
-      - "tsconfig.json"
-      - "vite.config.ts"
-      - ".github/workflows/deploy-pages.yml"
 
+# The reviewed source lock is intentional; repeated scheduled builds of the
+# same snapshot would imply freshness without actually updating the library.
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-
     steps:
       - name: Checkout app repo
         uses: actions/checkout@v4
@@ -41,40 +22,18 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Clone canonical stdlib mirror
-        run: |
-          git clone --depth 1 --branch without-versions \
-            https://github.com/javawizard/onshape-std-library-mirror.git \
-            /tmp/onshape-std-library
+      - name: Regenerate and validate graph.json
+        run: npm run index:public
 
-      - name: Refresh Onshape element map
-        env:
-          ONSHAPE_ACCESS_KEY: ${{ secrets.ONSHAPE_ACCESS_KEY }}
-          ONSHAPE_SECRET_KEY: ${{ secrets.ONSHAPE_SECRET_KEY }}
-        run: |
-          if [[ -z "${ONSHAPE_ACCESS_KEY}" || -z "${ONSHAPE_SECRET_KEY}" ]]; then
-            echo "Missing ONSHAPE_ACCESS_KEY/ONSHAPE_SECRET_KEY repo secrets." >&2
-            exit 1
-          fi
-          npm run onshape-map -- --out tools/onshape-element-map.json
-
-      - name: Regenerate graph.json
-        run: |
-          npm run index -- \
-            --root /tmp/onshape-std-library \
-            --onshape-map tools/onshape-element-map.json
-
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
+      - name: Typecheck
+        run: npx tsc --noEmit
 
       - name: Build app
         run: |
@@ -87,10 +46,26 @@ jobs:
           npm run build
 
       - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
