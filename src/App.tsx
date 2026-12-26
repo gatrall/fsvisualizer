@@ -95,6 +95,12 @@ function emptyGraph(): GraphJson {
   };
 }
 
+function matchesSearch(node: GraphNodeData, term: string): boolean {
+  return node.id.toLowerCase().includes(term) ||
+    node.label.toLowerCase().includes(term) ||
+    node.exports.some((symbol) => symbol.toLowerCase().includes(term));
+}
+
 function getScopeKey(node: GraphNodeData): string {
   if (node.isVirtual || node.filePath === "(unresolved module)") {
     return UNRESOLVED_SCOPE;
@@ -952,9 +958,7 @@ export default function App() {
         continue;
       }
 
-      const id = node.data.id.toLowerCase();
-      const label = node.data.label.toLowerCase();
-      if (id.includes(searchTerm) || label.includes(searchTerm)) {
+      if (matchesSearch(node.data, searchTerm)) {
         out.add(node.data.id);
       }
     }
@@ -1018,11 +1022,11 @@ export default function App() {
     let visible = new Set<string>(allowed);
 
     if (viewMode === "search-only") {
-      if (searchMatchedIds.size > 0) {
+      if (searchTerm) {
         visible = new Set(searchMatchedIds);
       }
     } else if (viewMode === "search-neighbors") {
-      if (searchMatchedIds.size > 0) {
+      if (searchTerm) {
         visible = expandNeighbors(searchMatchedIds, 1, adjacency, allowed);
       }
     } else if (viewMode === "selected-1" || viewMode === "selected-2") {
@@ -1082,6 +1086,7 @@ export default function App() {
     outgoingAdjacency,
     scopedNodeIds,
     searchMatchedIds,
+    searchTerm,
     selectedSymbolUserIds,
     selectedId,
     showImportEdges,
@@ -1100,9 +1105,7 @@ export default function App() {
         return true;
       }
 
-      const id = node.data.id.toLowerCase();
-      const label = node.data.label.toLowerCase();
-      return id.includes(searchTerm) || label.includes(searchTerm);
+      return matchesSearch(node.data, searchTerm);
     });
   }, [graph, searchTerm, visibleNodeIds]);
 
@@ -2160,10 +2163,22 @@ export default function App() {
           <button className="sidebar-title-button" onClick={resetToStart} type="button">
             Onshape Standard FeatureScript Modules ({graph.elements.nodes.length})
           </button>
+          {graph.generatedAt && (
+            <div className="snapshot-info">
+              {graph.source ? (
+                <span>Library version {graph.source.version} · <a
+                  href={`${graph.source.repository}/commit/${graph.source.commit}`}
+                  rel="noopener noreferrer" target="_blank"
+                >{graph.source.commit.slice(0, 8)}</a></span>
+              ) : <span>Library version not recorded</span>}
+              <span>Graph generated {graph.generatedAt.slice(0, 10)} (UTC)</span>
+            </div>
+          )}
           <input
+            aria-label="Search modules or exported symbols"
             className="search-input"
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by id or label"
+            placeholder="Search module or exported symbol"
             value={search}
           />
 
@@ -2442,7 +2457,7 @@ export default function App() {
                 <span className="details-label">Id:</span> {selectedNode.id}
               </div>
               <div className="details-row">
-                <span className="details-label">Documentation:</span>{" "}
+                <span className="details-label">Current docs:</span>{" "}
                 {selectedNodeDocumentationUrl ? (
                   <a
                     className="inline-link"
@@ -2458,7 +2473,16 @@ export default function App() {
               </div>
               <div className="details-row">
                 <span className="details-label">Std Library:</span>{" "}
-                {selectedNode.sourceUrl ? (
+                {graph.source && !selectedNode.isVirtual ? (
+                  <a
+                    className="inline-link"
+                    href={`${graph.source.repository}/blob/${graph.source.commit}/${selectedNode.filePath.split("/").map(encodeURIComponent).join("/")}`}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    {selectedNode.filePath} (snapshot)
+                  </a>
+                ) : !graph.source && selectedNode.sourceUrl ? (
                   <a
                     className="inline-link"
                     href={selectedNode.sourceUrl}

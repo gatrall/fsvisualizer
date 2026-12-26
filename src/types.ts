@@ -29,6 +29,7 @@ export interface GraphEdgeData {
 export interface GraphJson {
   root: string;
   generatedAt: string;
+  source?: { repository: string; commit: string; version: string };
   elements: {
     nodes: Array<{ data: GraphNodeData }>;
     edges: Array<{ data: GraphEdgeData }>;

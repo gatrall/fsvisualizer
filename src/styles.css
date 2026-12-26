@@ -63,6 +63,19 @@ select {
   text-decoration: underline;
 }
 
+.snapshot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #475569;
+  font-size: 0.74rem;
+  margin-bottom: 8px;
+}
+
+.snapshot-info a {
+  color: #1d4ed8;
+}
+
 .search-input {
   width: 100%;
   padding: 8px 10px;
